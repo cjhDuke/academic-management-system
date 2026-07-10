@@ -48,3 +48,10 @@ rcc/
 *.log
 *.bak
 .codex_analysis/
+
+#无用文件
+基本信息/
+图片/
+要求/
+docs/ai/
+.codex_analysis/
