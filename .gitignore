@@ -11,19 +11,11 @@ moc_*.h
 qrc_*.cpp
 ui_*.h
 
-# 可执行文件
-*.exe
-*.dll
-*.so
-*.dylib
-*.app
-
 # Makefile 编译产物
 Makefile
 Makefile.Debug
 Makefile.Release
 debug/
-release/
 dist/
 build/
 
