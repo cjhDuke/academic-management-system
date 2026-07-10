@@ -1,0 +1,50 @@
+# Qt/C++ 编译产物
+*.o
+*.obj
+*.moc
+*.rcc
+*.qm
+*.pro.user
+*.pro.user.*
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+
+# 可执行文件
+*.exe
+*.dll
+*.so
+*.dylib
+*.app
+
+# Makefile 编译产物
+Makefile
+Makefile.Debug
+Makefile.Release
+debug/
+release/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Qt Creator
+*.autosave
+.DS_Store
+
+# 编译输出
+moc/
+obj/
+rcc/
+
+# 临时文件
+*.tmp
+*.log
+*.bak
+.codex_analysis/
