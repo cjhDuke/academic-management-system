@@ -1,7 +1,0 @@
-# 编译中间产物
-*.o
-moc_*.cpp
-moc_predefs.h
-object_script.*
-qrc_*.cpp
-qrc_*.o

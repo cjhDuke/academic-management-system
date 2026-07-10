@@ -431,6 +431,19 @@ void MainWindow::addStudentPages()
             new QueryPage(QString::fromUtf8("成绩分析"),
                           QString::fromUtf8("SELECT * FROM %1 WHERE \"学号\" = %2 ORDER BY \"学年\", \"学期\", \"课程名称\"")
                               .arg(qn(QStringLiteral("Chenjh_V_GradeAnalysis11")), sno), this));
+    addPage(QString::fromUtf8("学业数据"), QString::fromUtf8("学年成绩统计"), QStringLiteral("chart"),
+            new QueryPage(QString::fromUtf8("学年成绩统计"), QString::fromUtf8(R"SQL(
+SELECT
+    "学号",
+    "姓名",
+    "学年",
+    ROUND(AVG("成绩"), 2) AS "学年平均成绩",
+    COUNT("成绩") AS "已出成绩课程数"
+FROM %1
+WHERE "成绩" IS NOT NULL AND "学号" = %2
+GROUP BY "学号", "姓名", "学年"
+ORDER BY "学年" DESC
+)SQL").arg(qn(QStringLiteral("Chenjh_V_GradeAnalysis11")), sno), this));
     addPage(QString::fromUtf8("学业数据"), QString::fromUtf8("个人排名"), QStringLiteral("table"),
             new QueryPage(QString::fromUtf8("个人排名"),
                           QString::fromUtf8("SELECT * FROM %1 WHERE \"学号\" = %2").arg(qn(QStringLiteral("Chenjh_V_StudentRank11")), sno), this));
@@ -489,13 +502,66 @@ void MainWindow::addAdminPages()
     addPage(views, QString::fromUtf8("教师任课视图"), QStringLiteral("table"), new QueryPage(QString::fromUtf8("教师任课视图"), QString::fromUtf8("SELECT * FROM %1").arg(qn(QStringLiteral("Chenjh_V_TeacherCourse11"))), this));
     addPage(views, QString::fromUtf8("班级开课视图"), QStringLiteral("table"), new QueryPage(QString::fromUtf8("班级开课视图"), QString::fromUtf8("SELECT * FROM %1").arg(qn(QStringLiteral("Chenjh_V_ClassOffering11"))), this));
     addPage(views, QString::fromUtf8("课程平均分"), QStringLiteral("table"), new QueryPage(QString::fromUtf8("课程平均分"), QString::fromUtf8("SELECT * FROM %1").arg(qn(QStringLiteral("Chenjh_V_CourseAverage11"))), this));
+    addPage(views, QString::fromUtf8("地区学生统计"), QStringLiteral("chart"),
+            new QueryPage(QString::fromUtf8("地区学生统计"), QString::fromUtf8(R"SQL(
+SELECT
+    r."cjh_RegionName11" AS "地区",
+    COUNT(s."cjh_Sno11") AS "学生人数"
+FROM %1 r
+LEFT JOIN %2 s ON r."cjh_RegionNo11" = s."cjh_RegionNo11"
+GROUP BY r."cjh_RegionName11"
+ORDER BY "学生人数" DESC, r."cjh_RegionName11"
+)SQL").arg(qn(QStringLiteral("Chenjh_Regions11")), qn(QStringLiteral("Chenjh_Students11"))), this));
 
     const QString analysis = QString::fromUtf8("成绩分析");
     addPage(analysis, QString::fromUtf8("成绩分析视图"), QStringLiteral("chart"), new QueryPage(QString::fromUtf8("成绩分析视图"), QString::fromUtf8("SELECT * FROM %1").arg(qn(QStringLiteral("Chenjh_V_GradeAnalysis11"))), this));
+    addPage(analysis, QString::fromUtf8("学年成绩统计"), QStringLiteral("chart"),
+            new QueryPage(QString::fromUtf8("学年成绩统计"), QString::fromUtf8(R"SQL(
+SELECT
+    "学号",
+    "姓名",
+    "学年",
+    ROUND(AVG("成绩"), 2) AS "学年平均成绩",
+    COUNT("成绩") AS "已出成绩课程数"
+FROM %1
+WHERE "成绩" IS NOT NULL
+GROUP BY "学号", "姓名", "学年"
+ORDER BY "学年" DESC, "学号"
+)SQL").arg(qn(QStringLiteral("Chenjh_V_GradeAnalysis11"))), this));
     addPage(analysis, QString::fromUtf8("学生排名"), QStringLiteral("chart"), new QueryPage(QString::fromUtf8("学生排名"), QString::fromUtf8("SELECT * FROM %1 ORDER BY \"综合排名\" ASC").arg(qn(QStringLiteral("Chenjh_V_StudentRank11"))), this));
     addPage(analysis, QString::fromUtf8("学业预警"), QStringLiteral("chart"), new QueryPage(QString::fromUtf8("学业预警"), QString::fromUtf8("SELECT * FROM %1").arg(qn(QStringLiteral("Chenjh_V_AcademicWarning11"))), this));
-    addPage(analysis, QString::fromUtf8("成绩修改日志"), QStringLiteral("chart"), new QueryPage(QString::fromUtf8("成绩修改日志"), QString::fromUtf8("SELECT * FROM %1 ORDER BY \"cjh_ChangedAt11\" DESC").arg(qn(QStringLiteral("Chenjh_GradeChangeLogs11"))), this));
-    addPage(analysis, QString::fromUtf8("课程统计结果"), QStringLiteral("chart"), new QueryPage(QString::fromUtf8("课程统计结果"), QString::fromUtf8("SELECT * FROM %1 ORDER BY \"cjh_CreatedAt11\" DESC").arg(qn(QStringLiteral("Chenjh_CourseStatisticsResult11"))), this));
+    addPage(analysis, QString::fromUtf8("成绩修改日志"), QStringLiteral("chart"),
+            new QueryPage(QString::fromUtf8("成绩修改日志"), QString::fromUtf8(R"SQL(
+SELECT
+    "cjh_LogNo11" AS "日志编号",
+    "cjh_Sno11" AS "学号",
+    "cjh_OfferingNo11" AS "开课编号",
+    "cjh_OldScore11" AS "原成绩",
+    "cjh_NewScore11" AS "新成绩",
+    "cjh_OldGradeLevel11" AS "原等级",
+    "cjh_NewGradeLevel11" AS "新等级",
+    "cjh_OperatorTno11" AS "操作教师",
+    "cjh_ChangeType11" AS "修改类型",
+    "cjh_ChangedAt11" AS "修改时间",
+    "cjh_Remark11" AS "备注"
+FROM %1
+ORDER BY "cjh_ChangedAt11" DESC
+)SQL").arg(qn(QStringLiteral("Chenjh_GradeChangeLogs11"))), this));
+    addPage(analysis, QString::fromUtf8("课程统计结果"), QStringLiteral("chart"),
+            new QueryPage(QString::fromUtf8("课程统计结果"), QString::fromUtf8(R"SQL(
+SELECT
+    "cjh_StatNo11" AS "统计编号",
+    "cjh_OfferingNo11" AS "开课编号",
+    "cjh_CourseName11" AS "课程名称",
+    "cjh_StudentCount11" AS "学生人数",
+    "cjh_AvgScore11" AS "平均成绩",
+    "cjh_MaxScore11" AS "最高成绩",
+    "cjh_MinScore11" AS "最低成绩",
+    "cjh_PassRate11" AS "及格率（%）",
+    "cjh_CreatedAt11" AS "生成时间"
+FROM %1
+ORDER BY "cjh_CreatedAt11" DESC
+)SQL").arg(qn(QStringLiteral("Chenjh_CourseStatisticsResult11"))), this));
 
     const QString system = QString::fromUtf8("账号与系统");
     addPage(system, QString::fromUtf8("用户管理"), QStringLiteral("shield"), new AccountPage(this));

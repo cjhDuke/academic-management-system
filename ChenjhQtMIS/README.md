@@ -34,6 +34,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-release.ps1
 C:\Users\DukeChen\Desktop\数据库课程设计\ChenjhQtMIS\dist\ChenjhQtMIS\ChenjhQtMIS.exe
 ```
 
+`dist\ChenjhQtMIS` 是完整的可运行发布包。目录中的 Qt DLL、`sqldrivers`、`platforms`、`libpq.dll` 和 OpenSSL/MinGW 运行库都需要和 EXE 一起保留，不能只单独移动 `ChenjhQtMIS.exe`。
+
 如果需要生成带本机自签名的 exe，可以执行：
 
 ```powershell
@@ -81,7 +83,7 @@ Schema：cjh_mis11
 ## 功能范围
 
 学生端：
-- 查看个人基本信息、成绩分析、个人排名、学业预警。
+- 查看个人基本信息、逐门成绩分析、学年成绩统计、个人排名、学业预警。
 - 成绩页展示课程学分、成绩、等级、是否及格、绩点、学分绩点，并支持按中文字段搜索。
 
 教师端：
@@ -92,7 +94,7 @@ Schema：cjh_mis11
 
 管理员端：
 - 维护学生、教师、课程、学院、专业、班级、地区、学期、开课、班级开课、教师任课、上课安排、选课成绩和用户账号。
-- 查看全部基础统计视图，以及成绩分析、学生排名、学业预警、成绩日志、课程统计等业务视图。
+- 查看全部基础统计视图，以及地区学生人数、学年成绩、成绩分析、学生排名、学业预警、成绩日志、课程统计等业务视图；查询结果统一使用中文表头。
 - 使用专门的用户管理页新增账号、重置密码、启用/停用账号，不直接暴露密码哈希。
 - 支持重算学生已修学分。
 
@@ -101,14 +103,6 @@ Schema：cjh_mis11
 - 筛选区使用“筛选字段 + 关键词”的中文表单，不要求用户输入 SQL 条件。
 - 视图、统计和日志页面同样使用“筛选字段 + 关键词”的中文筛选方式。
 - 创新点演示不再放入程序内；答辩演示建议使用 SQL 脚本或截图材料单独展示。
-
-## UI 原型
-
-`ui-demos` 目录下提供了 3 个静态界面方案，可直接双击打开：
-
-- `ui-demos/demo-a-blue-academic.html`：蓝白教务官网风，已作为当前 Qt 主题方向。
-- `ui-demos/demo-b-sidebar-admin.html`：左侧导航管理端。
-- `ui-demos/demo-c-compact-console.html`：紧凑工作台。
 
 ## 登录和退出
 
