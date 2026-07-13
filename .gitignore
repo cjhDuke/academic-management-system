@@ -16,8 +16,11 @@ Makefile
 Makefile.Debug
 Makefile.Release
 debug/
+release/
 dist/
 build/
+.qmake.stash
+target_wrapper.bat
 
 # IDE
 .vscode/
@@ -47,4 +50,6 @@ rcc/
 要求/
 docs/ai/
 .codex_analysis/
-课程设计当前完成情况分析文档.docx
+*.doc
+*.docx
+*.pdf

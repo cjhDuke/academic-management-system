@@ -7,6 +7,7 @@
 class EditableGradeModel;
 class QComboBox;
 class QLabel;
+class QPushButton;
 class QSqlQueryModel;
 class QTableView;
 
@@ -22,10 +23,12 @@ private slots:
     void refreshGrades();
     void saveEditedGrade(const QModelIndex &index);
     void generateStatistics();
+    void submitGrades();
 
 private:
     QString currentOfferingNo() const;
     QString currentTeacherNo() const;
+    QString currentGradeStatus() const;
 
     QString m_teacherNo;
     QComboBox *m_offeringCombo;
@@ -34,6 +37,9 @@ private:
     EditableGradeModel *m_gradeModel;
     QSqlQueryModel *m_statisticsModel;
     QLabel *m_statusLabel;
+    QLabel *m_gradeStatusLabel;
+    QLabel *m_instructionLabel;
+    QPushButton *m_submitButton;
     bool m_saving = false;
 };
 

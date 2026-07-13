@@ -31,6 +31,7 @@ private slots:
 private:
     bool selectWithCandidateNames(QString *errorMessage);
     void applyChineseHeaders();
+    void configureDelegates();
     void populateFilterFields();
     QString buildFilterExpression() const;
     QString fieldLabel(const QString &fieldName) const;

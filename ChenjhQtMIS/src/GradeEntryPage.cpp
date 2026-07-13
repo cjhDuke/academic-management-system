@@ -28,6 +28,7 @@
 namespace
 {
 constexpr int scoreColumn = 4;
+constexpr int scoreColumnWidth = 120;
 
 class ScoreDelegate : public QStyledItemDelegate
 {
@@ -75,7 +76,7 @@ public:
     Qt::ItemFlags flags(const QModelIndex &index) const override
     {
         Qt::ItemFlags result = QSqlQueryModel::flags(index);
-        if (index.isValid() && index.column() == scoreColumn) {
+        if (m_editable && index.isValid() && index.column() == scoreColumn) {
             result |= Qt::ItemIsEditable;
         }
         return result;
@@ -115,8 +116,14 @@ public:
         m_pendingScores.clear();
     }
 
+    void setEditable(bool editable)
+    {
+        m_editable = editable;
+    }
+
 private:
     QHash<int, double> m_pendingScores;
+    bool m_editable = true;
 };
 
 GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
@@ -128,6 +135,9 @@ GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
     , m_gradeModel(new EditableGradeModel(this))
     , m_statisticsModel(new QSqlQueryModel(this))
     , m_statusLabel(new QLabel(this))
+    , m_gradeStatusLabel(new QLabel(this))
+    , m_instructionLabel(new QLabel(QString::fromUtf8("双击成绩单元格即可录入或修改"), this))
+    , m_submitButton(new QPushButton(QString::fromUtf8("提交成绩"), this))
 {
     m_statusLabel->setWordWrap(true);
     m_statusLabel->setObjectName(QStringLiteral("MutedLabel"));
@@ -174,6 +184,9 @@ GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
     teacherLabel->setObjectName(QStringLiteral("MutedLabel"));
     auto *teacherValue = new QLabel(teacherNo, controlPanel);
     teacherValue->setObjectName(QStringLiteral("PanelTitle"));
+    auto *gradeStatusTitle = new QLabel(QString::fromUtf8("成绩状态"), controlPanel);
+    gradeStatusTitle->setObjectName(QStringLiteral("MutedLabel"));
+    m_gradeStatusLabel->setObjectName(QStringLiteral("PanelTitle"));
     auto *tip = new QLabel(QString::fromUtf8("双击右侧表格中的“成绩”单元格，输入 0–100 后按回车。系统将立即保存，并重新生成等级成绩、录入时间和修改日志。"), controlPanel);
     tip->setObjectName(QStringLiteral("MutedLabel"));
     tip->setWordWrap(true);
@@ -183,6 +196,9 @@ GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
     controlLayout->addSpacing(8);
     controlLayout->addWidget(teacherLabel);
     controlLayout->addWidget(teacherValue);
+    controlLayout->addSpacing(8);
+    controlLayout->addWidget(gradeStatusTitle);
+    controlLayout->addWidget(m_gradeStatusLabel);
     controlLayout->addSpacing(8);
     controlLayout->addWidget(tip);
     controlLayout->addStretch();
@@ -199,19 +215,21 @@ GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
     auto *headingLayout = new QVBoxLayout;
     auto *titleLabel = new QLabel(QString::fromUtf8("课程成绩与统计"), panelHeader);
     titleLabel->setObjectName(QStringLiteral("PanelTitle"));
-    auto *instructionLabel = new QLabel(QString::fromUtf8("双击成绩单元格即可录入或修改"), panelHeader);
-    instructionLabel->setObjectName(QStringLiteral("MutedLabel"));
+    m_instructionLabel->setObjectName(QStringLiteral("MutedLabel"));
     headingLayout->addWidget(titleLabel);
-    headingLayout->addWidget(instructionLabel);
+    headingLayout->addWidget(m_instructionLabel);
     auto *refreshButton = new QPushButton(QString::fromUtf8("刷新课程"), panelHeader);
     auto *statsButton = new QPushButton(QString::fromUtf8("生成统计"), panelHeader);
     statsButton->setObjectName(QStringLiteral("PrimaryButton"));
+    m_submitButton->setObjectName(QStringLiteral("PrimaryButton"));
     AppIcons::apply(refreshButton, QStringLiteral("refresh"));
     AppIcons::apply(statsButton, QStringLiteral("chart"), QString(), Qt::white);
+    AppIcons::apply(m_submitButton, QStringLiteral("save"), QString(), Qt::white);
     panelHeaderLayout->addLayout(headingLayout);
     panelHeaderLayout->addStretch();
     panelHeaderLayout->addWidget(refreshButton);
     panelHeaderLayout->addWidget(statsButton);
+    panelHeaderLayout->addWidget(m_submitButton);
 
     auto *tabs = new QTabWidget(dataPanel);
     auto *gradeTab = new QWidget(tabs);
@@ -247,6 +265,7 @@ GradeEntryPage::GradeEntryPage(const QString &teacherNo, QWidget *parent)
     connect(refreshButton, &QPushButton::clicked, this, &GradeEntryPage::loadOfferings);
     connect(m_offeringCombo, &QComboBox::currentIndexChanged, this, &GradeEntryPage::refreshGrades);
     connect(statsButton, &QPushButton::clicked, this, &GradeEntryPage::generateStatistics);
+    connect(m_submitButton, &QPushButton::clicked, this, &GradeEntryPage::submitGrades);
     connect(m_gradeModel, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex &topLeft, const QModelIndex &, const QList<int> &) {
                 if (m_saving || topLeft.column() != scoreColumn) {
@@ -273,14 +292,20 @@ QString GradeEntryPage::currentTeacherNo() const
     return m_teacherNo;
 }
 
+QString GradeEntryPage::currentGradeStatus() const
+{
+    return m_offeringCombo->currentData(Qt::UserRole + 1).toString();
+}
+
 void GradeEntryPage::loadOfferings()
 {
+    const QString previousOffering = currentOfferingNo();
     m_offeringCombo->clear();
     QSqlQuery query(DatabaseManager::instance().database());
     QString sql = QString::fromUtf8(R"SQL(
 SELECT
     o."cjh_OfferingNo11", c."cjh_CourseName11", term."cjh_AcademicYear11",
-    term."cjh_TermOrder11", COALESCE(toff."cjh_TeacherRole11", '')
+    term."cjh_TermOrder11", COALESCE(toff."cjh_TeacherRole11", ''), o."cjh_GradeStatus11"
 FROM %1 o
 JOIN %2 c ON o."cjh_CourseNo11" = c."cjh_CourseNo11"
 JOIN %3 term ON o."cjh_TermNo11" = term."cjh_TermNo11"
@@ -303,10 +328,15 @@ LEFT JOIN %4 toff ON o."cjh_OfferingNo11" = toff."cjh_OfferingNo11"
     }
     while (query.next()) {
         const QString offeringNo = query.value(0).toString();
-        m_offeringCombo->addItem(QString::fromUtf8("%1 | %2 | %3 第%4学期 | %5")
+        m_offeringCombo->addItem(QString::fromUtf8("%1 | %2 | %3 第%4学期 | %5 | %6")
                                      .arg(offeringNo, query.value(1).toString(), query.value(2).toString(),
-                                          query.value(3).toString(), query.value(4).toString()),
+                                          query.value(3).toString(), query.value(4).toString(), query.value(5).toString()),
                                  offeringNo);
+        m_offeringCombo->setItemData(m_offeringCombo->count() - 1, query.value(5), Qt::UserRole + 1);
+    }
+    const int previousIndex = m_offeringCombo->findData(previousOffering);
+    if (previousIndex >= 0) {
+        m_offeringCombo->setCurrentIndex(previousIndex);
     }
     refreshGrades();
 }
@@ -320,6 +350,15 @@ void GradeEntryPage::refreshGrades()
         m_statusLabel->setText(QString::fromUtf8("当前教师没有可维护的任课课程。"));
         return;
     }
+    const bool editable = currentGradeStatus() != QString::fromUtf8("已提交");
+    m_gradeModel->setEditable(editable);
+    m_gradeView->setEditTriggers(editable
+                                     ? QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked
+                                     : QAbstractItemView::NoEditTriggers);
+    m_submitButton->setEnabled(editable);
+    m_gradeStatusLabel->setText(editable ? QString::fromUtf8("草稿，可编辑") : QString::fromUtf8("已提交，已锁定"));
+    m_instructionLabel->setText(editable ? QString::fromUtf8("双击成绩单元格即可录入或修改")
+                                         : QString::fromUtf8("成绩已提交；管理员退回后才能继续修改"));
 
     const QString escapedOfferingNo = QString(offeringNo).replace(QStringLiteral("'"), QStringLiteral("''"));
     const QString gradeSql = QString::fromUtf8(R"SQL(
@@ -327,7 +366,10 @@ SELECT
     eg."cjh_Sno11" AS "学号", s."cjh_Sname11" AS "姓名",
     eg."cjh_OfferingNo11" AS "开课编号", c."cjh_CourseName11" AS "课程名称",
     eg."cjh_Score11" AS "成绩", eg."cjh_GradeLevel11" AS "等级成绩",
-    eg."cjh_InputTime11" AS "录入时间", eg."cjh_EnteredByTno11" AS "录入教师"
+    eg."cjh_InputTime11" AS "录入时间", eg."cjh_EnteredByTno11" AS "录入教师",
+    CASE WHEN eg."cjh_Score11" IS NULL THEN NULL
+         ELSE RANK() OVER (ORDER BY eg."cjh_Score11" DESC NULLS LAST) END AS "课程排名",
+    ROUND(AVG(eg."cjh_Score11") OVER (), 2) AS "课程平均分"
 FROM %1 eg
 JOIN %2 s ON eg."cjh_Sno11" = s."cjh_Sno11"
 JOIN %3 o ON eg."cjh_OfferingNo11" = o."cjh_OfferingNo11"
@@ -345,6 +387,8 @@ ORDER BY eg."cjh_Sno11"
         return;
     }
     m_gradeView->resizeColumnsToContents();
+    m_gradeView->horizontalHeader()->setSectionResizeMode(scoreColumn, QHeaderView::Fixed);
+    m_gradeView->setColumnWidth(scoreColumn, scoreColumnWidth);
 
     const QString statsSql = QString::fromUtf8(R"SQL(
 SELECT
@@ -359,14 +403,16 @@ ORDER BY "cjh_StatNo11" DESC
     m_statisticsModel->setQuery(statsSql, DatabaseManager::instance().database());
     m_statisticsView->resizeColumnsToContents();
     if (!m_saving) {
-        m_statusLabel->setText(QString::fromUtf8("已加载 %1 名学生。双击“成绩”列即可录入或修改。")
-                                   .arg(m_gradeModel->rowCount()));
+        m_statusLabel->setText(editable
+                                   ? QString::fromUtf8("已加载 %1 名学生。完成全部成绩后可提交并锁定。").arg(m_gradeModel->rowCount())
+                                   : QString::fromUtf8("已加载 %1 名学生；课程成绩已提交并锁定。").arg(m_gradeModel->rowCount()));
     }
 }
 
 void GradeEntryPage::saveEditedGrade(const QModelIndex &index)
 {
-    if (!index.isValid() || index.column() != scoreColumn || currentOfferingNo().isEmpty()) {
+    if (!index.isValid() || index.column() != scoreColumn || currentOfferingNo().isEmpty()
+        || currentGradeStatus() == QString::fromUtf8("已提交")) {
         return;
     }
     const int row = index.row();
@@ -425,4 +471,27 @@ void GradeEntryPage::generateStatistics()
     }
     refreshGrades();
     m_statusLabel->setText(QString::fromUtf8("课程统计已生成并刷新。"));
+}
+
+void GradeEntryPage::submitGrades()
+{
+    const QString offeringNo = currentOfferingNo();
+    if (offeringNo.isEmpty()) {
+        QMessageBox::information(this, QString::fromUtf8("未选择课程"), QString::fromUtf8("请先选择开课记录。"));
+        return;
+    }
+    if (QMessageBox::question(this, QString::fromUtf8("确认提交成绩"),
+                              QString::fromUtf8("提交后成绩将锁定，只能由管理员退回。确定提交 %1 吗？").arg(offeringNo)) != QMessageBox::Yes) {
+        return;
+    }
+    const QString sql = SqlUtils::procedureCall(
+        DatabaseManager::instance().qualifiedName(QStringLiteral("proc_Chenjh_SubmitGrades11")),
+        {SqlUtils::quotedLiteral(currentTeacherNo()), SqlUtils::quotedLiteral(offeringNo)});
+    QSqlQuery query(DatabaseManager::instance().database());
+    if (!query.exec(sql)) {
+        QMessageBox::critical(this, QString::fromUtf8("提交失败"), query.lastError().text());
+        return;
+    }
+    loadOfferings();
+    QMessageBox::information(this, QString::fromUtf8("提交成功"), QString::fromUtf8("课程成绩已提交并锁定。"));
 }

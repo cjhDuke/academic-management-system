@@ -2,10 +2,13 @@
 
 #include "AccountPage.h"
 #include "AppIcons.h"
+#include "CourseSelectionPage.h"
 #include "DatabaseManager.h"
 #include "GradeEntryPage.h"
+#include "GradeSubmissionPage.h"
 #include "QueryPage.h"
 #include "Security.h"
+#include "StudentProfilePage.h"
 #include "TablePage.h"
 
 #include <algorithm>
@@ -390,7 +393,7 @@ QWidget *MainWindow::createDashboard()
     } else if (m_user.role == Role::Teacher) {
         shortcuts = {QString::fromUtf8("我的任课"), QString::fromUtf8("成绩维护"), QString::fromUtf8("相关修改日志")};
     } else {
-        shortcuts = {QString::fromUtf8("个人信息"), QString::fromUtf8("成绩分析"), QString::fromUtf8("个人排名"), QString::fromUtf8("学业预警")};
+        shortcuts = {QString::fromUtf8("个人资料"), QString::fromUtf8("选课中心"), QString::fromUtf8("成绩分析"), QString::fromUtf8("个人排名")};
     }
     for (const QString &shortcut : shortcuts) {
         auto *button = new QPushButton(shortcut, quickPanel);
@@ -424,9 +427,10 @@ QWidget *MainWindow::createDashboard()
 void MainWindow::addStudentPages()
 {
     const QString sno = sqlLiteral(m_user.studentNo);
-    addPage(QString::fromUtf8("个人中心"), QString::fromUtf8("个人信息"), QStringLiteral("user"),
-            new QueryPage(QString::fromUtf8("个人信息"),
-                          QString::fromUtf8("SELECT * FROM %1 WHERE \"学号\" = %2").arg(qn(QStringLiteral("Chenjh_V_StudentDetail11")), sno), this));
+    addPage(QString::fromUtf8("个人中心"), QString::fromUtf8("个人资料"), QStringLiteral("user"),
+            new StudentProfilePage(m_user.studentNo, this));
+    addPage(QString::fromUtf8("教学运行"), QString::fromUtf8("选课中心"), QStringLiteral("book-open"),
+            new CourseSelectionPage(m_user.studentNo, this));
     addPage(QString::fromUtf8("学业数据"), QString::fromUtf8("成绩分析"), QStringLiteral("chart"),
             new QueryPage(QString::fromUtf8("成绩分析"),
                           QString::fromUtf8("SELECT * FROM %1 WHERE \"学号\" = %2 ORDER BY \"学年\", \"学期\", \"课程名称\"")
@@ -488,6 +492,8 @@ void MainWindow::addAdminPages()
     addPage(basic, QString::fromUtf8("班级管理"), QStringLiteral("database"), new TablePage(QString::fromUtf8("班级管理"), QStringLiteral("Chenjh_Classes11"), this));
     addPage(basic, QString::fromUtf8("地区管理"), QStringLiteral("database"), new TablePage(QString::fromUtf8("地区管理"), QStringLiteral("Chenjh_Regions11"), this));
     addPage(basic, QString::fromUtf8("学期管理"), QStringLiteral("database"), new TablePage(QString::fromUtf8("学期管理"), QStringLiteral("Chenjh_Terms11"), this));
+    addPage(basic, QString::fromUtf8("培养方案"), QStringLiteral("database"), new TablePage(QString::fromUtf8("培养方案"), QStringLiteral("Chenjh_TrainingPlans11"), this));
+    addPage(basic, QString::fromUtf8("方案课程"), QStringLiteral("database"), new TablePage(QString::fromUtf8("方案课程"), QStringLiteral("Chenjh_PlanCourses11"), this));
 
     const QString teaching = QString::fromUtf8("教学运行");
     addPage(teaching, QString::fromUtf8("开课记录"), QStringLiteral("book-open"), new TablePage(QString::fromUtf8("开课记录"), QStringLiteral("Chenjh_Offerings11"), this));
@@ -562,6 +568,7 @@ SELECT
 FROM %1
 ORDER BY "cjh_CreatedAt11" DESC
 )SQL").arg(qn(QStringLiteral("Chenjh_CourseStatisticsResult11"))), this));
+    addPage(analysis, QString::fromUtf8("成绩提交管理"), QStringLiteral("shield"), new GradeSubmissionPage(m_user.username, this));
 
     const QString system = QString::fromUtf8("账号与系统");
     addPage(system, QString::fromUtf8("用户管理"), QStringLiteral("shield"), new AccountPage(this));

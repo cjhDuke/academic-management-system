@@ -14,16 +14,106 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QSqlError>
+#include <QSqlQuery>
 #include <QSqlRecord>
 #include <QSqlTableModel>
+#include <QStyledItemDelegate>
 #include <QTableView>
 #include <QVBoxLayout>
+
+namespace
+{
+using Choice = QPair<QString, QString>;
+
+class ChoiceDelegate : public QStyledItemDelegate
+{
+public:
+    ChoiceDelegate(const QList<Choice> &choices, QWidget *parent)
+        : QStyledItemDelegate(parent)
+        , m_choices(choices)
+    {
+        for (const Choice &choice : choices) {
+            m_labels.insert(choice.first, choice.second);
+        }
+    }
+
+    QString displayText(const QVariant &value, const QLocale &) const override
+    {
+        const QString key = value.toString();
+        return m_labels.value(key, key);
+    }
+
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override
+    {
+        auto *combo = new QComboBox(parent);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        for (const Choice &choice : m_choices) {
+            combo->addItem(choice.second, choice.first);
+        }
+        return combo;
+    }
+
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override
+    {
+        if (auto *combo = qobject_cast<QComboBox *>(editor)) {
+            const int item = combo->findData(index.data(Qt::EditRole).toString());
+            combo->setCurrentIndex(item >= 0 ? item : 0);
+        }
+    }
+
+    void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override
+    {
+        if (auto *combo = qobject_cast<QComboBox *>(editor)) {
+            model->setData(index, combo->currentData(), Qt::EditRole);
+        }
+    }
+
+private:
+    QList<Choice> m_choices;
+    QHash<QString, QString> m_labels;
+};
+
+class ManagedTableModel : public QSqlTableModel
+{
+public:
+    ManagedTableModel(const QString &tableName, QObject *parent)
+        : QSqlTableModel(parent, DatabaseManager::instance().database())
+        , m_tableName(tableName)
+    {
+    }
+
+    Qt::ItemFlags flags(const QModelIndex &index) const override
+    {
+        Qt::ItemFlags result = QSqlTableModel::flags(index);
+        if (!index.isValid()) {
+            return result;
+        }
+        const QString field = record().fieldName(index.column());
+        if (m_tableName == QStringLiteral("Chenjh_Offerings11")
+            && (field == QStringLiteral("cjh_GradeStatus11")
+                || field == QStringLiteral("cjh_GradeSubmittedAt11")
+                || field == QStringLiteral("cjh_GradeSubmittedByTno11"))) {
+            result &= ~Qt::ItemIsEditable;
+        }
+        if (m_tableName == QStringLiteral("Chenjh_EnrollmentGrades11")
+            && (field == QStringLiteral("cjh_GradeLevel11")
+                || field == QStringLiteral("cjh_InputTime11")
+                || field == QStringLiteral("cjh_EnteredByTno11"))) {
+            result &= ~Qt::ItemIsEditable;
+        }
+        return result;
+    }
+
+private:
+    QString m_tableName;
+};
+}
 
 TablePage::TablePage(const QString &title, const QString &tableName, QWidget *parent)
     : QWidget(parent)
     , m_title(title)
     , m_tableName(tableName)
-    , m_model(new QSqlTableModel(this, DatabaseManager::instance().database()))
+    , m_model(new ManagedTableModel(tableName, this))
     , m_view(new QTableView(this))
     , m_filterFieldCombo(new QComboBox(this))
     , m_filterEdit(new QLineEdit(this))
@@ -165,10 +255,102 @@ void TablePage::refresh()
         return;
     }
     applyChineseHeaders();
+    configureDelegates();
     populateFilterFields();
     m_statusLabel->setObjectName(QStringLiteral("MutedLabel"));
     m_statusLabel->setText(QString::fromUtf8("当前显示 %1 条记录，修改后请点击保存").arg(m_model->rowCount()));
     m_view->resizeColumnsToContents();
+}
+
+void TablePage::configureDelegates()
+{
+    const QSqlRecord record = m_model->record();
+    auto install = [this, &record](const QString &field, const QList<Choice> &choices) {
+        const int column = record.indexOf(field);
+        if (column < 0 || choices.isEmpty()) {
+            return;
+        }
+        auto *previous = dynamic_cast<ChoiceDelegate *>(m_view->itemDelegateForColumn(column));
+        m_view->setItemDelegateForColumn(column, new ChoiceDelegate(choices, m_view));
+        if (previous) {
+            previous->deleteLater();
+        }
+    };
+    auto lookup = [](const QString &sql, bool allowEmpty = false) {
+        QList<Choice> choices;
+        if (allowEmpty) {
+            choices.append({QString(), QString::fromUtf8("（未设置）")});
+        }
+        QSqlQuery query(DatabaseManager::instance().database());
+        if (query.exec(sql)) {
+            while (query.next()) {
+                choices.append({query.value(0).toString(), query.value(1).toString()});
+            }
+        }
+        return choices;
+    };
+    auto fixedChoices = [](const QStringList &values) {
+        QList<Choice> choices;
+        for (const QString &value : values) {
+            choices.append({value, value});
+        }
+        return choices;
+    };
+
+    const QString courses = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Courses11"));
+    const QString terms = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Terms11"));
+    const QString offerings = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Offerings11"));
+    const QString teachers = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Teachers11"));
+    const QString classes = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Classes11"));
+    const QString students = DatabaseManager::instance().qualifiedName(QStringLiteral("Chenjh_Students11"));
+
+    const QList<Choice> courseChoices = lookup(QString::fromUtf8(
+        "SELECT \"cjh_CourseNo11\", \"cjh_CourseNo11\" || '｜' || \"cjh_CourseName11\" FROM %1 ORDER BY \"cjh_CourseNo11\"").arg(courses));
+    const QList<Choice> termChoices = lookup(QString::fromUtf8(
+        "SELECT \"cjh_TermNo11\", \"cjh_TermNo11\" || '｜' || \"cjh_AcademicYear11\" || ' 第' || CAST(\"cjh_TermOrder11\" AS TEXT) || '学期' FROM %1 ORDER BY \"cjh_AcademicYear11\", \"cjh_TermOrder11\"").arg(terms));
+    const QList<Choice> offeringChoices = lookup(QString::fromUtf8(
+        "SELECT o.\"cjh_OfferingNo11\", o.\"cjh_OfferingNo11\" || '｜' || c.\"cjh_CourseName11\" || '｜' || t.\"cjh_AcademicYear11\" || ' 第' || CAST(t.\"cjh_TermOrder11\" AS TEXT) || '学期' "
+        "FROM %1 o JOIN %2 c ON c.\"cjh_CourseNo11\"=o.\"cjh_CourseNo11\" JOIN %3 t ON t.\"cjh_TermNo11\"=o.\"cjh_TermNo11\" ORDER BY o.\"cjh_OfferingNo11\"")
+                                                      .arg(offerings, courses, terms));
+    const QList<Choice> teacherChoices = lookup(QString::fromUtf8(
+        "SELECT \"cjh_Tno11\", \"cjh_Tno11\" || '｜' || \"cjh_Tname11\" FROM %1 ORDER BY \"cjh_Tno11\"").arg(teachers));
+    const QList<Choice> nullableTeacherChoices = [&teacherChoices] {
+        QList<Choice> choices = {{QString(), QString::fromUtf8("（未设置）")}};
+        choices.append(teacherChoices);
+        return choices;
+    }();
+    const QList<Choice> classChoices = lookup(QString::fromUtf8(
+        "SELECT \"cjh_ClassNo11\", \"cjh_ClassNo11\" || '｜' || \"cjh_ClassName11\" FROM %1 ORDER BY \"cjh_ClassNo11\"").arg(classes));
+    const QList<Choice> studentChoices = lookup(QString::fromUtf8(
+        "SELECT \"cjh_Sno11\", \"cjh_Sno11\" || '｜' || \"cjh_Sname11\" FROM %1 ORDER BY \"cjh_Sno11\"").arg(students));
+
+    if (m_tableName == QStringLiteral("Chenjh_Offerings11")) {
+        install(QStringLiteral("cjh_CourseNo11"), courseChoices);
+        install(QStringLiteral("cjh_TermNo11"), termChoices);
+        install(QStringLiteral("cjh_OpenType11"), fixedChoices({QString::fromUtf8("必修课"), QString::fromUtf8("选修课"), QString::fromUtf8("公共课")}));
+        install(QStringLiteral("cjh_OfferingStatus11"), fixedChoices({QString::fromUtf8("计划中"), QString::fromUtf8("开放选课"), QString::fromUtf8("已结束"), QString::fromUtf8("已取消")}));
+        install(QStringLiteral("cjh_GradeSubmittedByTno11"), nullableTeacherChoices);
+    } else if (m_tableName == QStringLiteral("Chenjh_ClassOfferings11")) {
+        install(QStringLiteral("cjh_ClassNo11"), classChoices);
+        install(QStringLiteral("cjh_OfferingNo11"), offeringChoices);
+    } else if (m_tableName == QStringLiteral("Chenjh_TeacherOfferings11")) {
+        install(QStringLiteral("cjh_Tno11"), teacherChoices);
+        install(QStringLiteral("cjh_OfferingNo11"), offeringChoices);
+        install(QStringLiteral("cjh_TeacherRole11"), fixedChoices({QString::fromUtf8("主讲"), QString::fromUtf8("辅导"), QString::fromUtf8("实验")}));
+    } else if (m_tableName == QStringLiteral("Chenjh_Schedules11")) {
+        install(QStringLiteral("cjh_OfferingNo11"), offeringChoices);
+        install(QStringLiteral("cjh_Weekday11"), {{QStringLiteral("1"), QString::fromUtf8("星期一")},
+                                                   {QStringLiteral("2"), QString::fromUtf8("星期二")},
+                                                   {QStringLiteral("3"), QString::fromUtf8("星期三")},
+                                                   {QStringLiteral("4"), QString::fromUtf8("星期四")},
+                                                   {QStringLiteral("5"), QString::fromUtf8("星期五")},
+                                                   {QStringLiteral("6"), QString::fromUtf8("星期六")},
+                                                   {QStringLiteral("7"), QString::fromUtf8("星期日")}});
+    } else if (m_tableName == QStringLiteral("Chenjh_EnrollmentGrades11")) {
+        install(QStringLiteral("cjh_Sno11"), studentChoices);
+        install(QStringLiteral("cjh_OfferingNo11"), offeringChoices);
+        install(QStringLiteral("cjh_EnteredByTno11"), nullableTeacherChoices);
+    }
 }
 
 QString TablePage::fieldLabel(const QString &fieldName) const
@@ -183,6 +365,7 @@ QString TablePage::fieldLabel(const QString &fieldName) const
         {QStringLiteral("cjh_Sno11"), QString::fromUtf8("学号")}, {QStringLiteral("cjh_Sname11"), QString::fromUtf8("学生姓名")},
         {QStringLiteral("cjh_Sex11"), QString::fromUtf8("性别")}, {QStringLiteral("cjh_Age11"), QString::fromUtf8("年龄")},
         {QStringLiteral("cjh_Hometown11"), QString::fromUtf8("生源所在地")}, {QStringLiteral("cjh_TotalCredits11"), QString::fromUtf8("已修学分")},
+        {QStringLiteral("cjh_Phone11"), QString::fromUtf8("联系电话")}, {QStringLiteral("cjh_Address11"), QString::fromUtf8("联系地址")},
         {QStringLiteral("cjh_Tno11"), QString::fromUtf8("教师编号")}, {QStringLiteral("cjh_Tname11"), QString::fromUtf8("教师姓名")},
         {QStringLiteral("cjh_Title11"), QString::fromUtf8("职称")}, {QStringLiteral("cjh_Phone11"), QString::fromUtf8("联系电话")},
         {QStringLiteral("cjh_CourseNo11"), QString::fromUtf8("课程编号")}, {QStringLiteral("cjh_CourseName11"), QString::fromUtf8("课程名称")},
@@ -194,7 +377,9 @@ QString TablePage::fieldLabel(const QString &fieldName) const
         {QStringLiteral("cjh_TermNo11"), QString::fromUtf8("学期编号")}, {QStringLiteral("cjh_AcademicYear11"), QString::fromUtf8("学年")},
         {QStringLiteral("cjh_TermOrder11"), QString::fromUtf8("学期")}, {QStringLiteral("cjh_OfferingNo11"), QString::fromUtf8("开课编号")},
         {QStringLiteral("cjh_OpenType11"), QString::fromUtf8("开课类型")}, {QStringLiteral("cjh_CapacityLimit11"), QString::fromUtf8("容量上限")},
-        {QStringLiteral("cjh_OfferingStatus11"), QString::fromUtf8("开课状态")}, {QStringLiteral("cjh_TeacherRole11"), QString::fromUtf8("教师角色")},
+        {QStringLiteral("cjh_OfferingStatus11"), QString::fromUtf8("开课状态")}, {QStringLiteral("cjh_GradeStatus11"), QString::fromUtf8("成绩状态")},
+        {QStringLiteral("cjh_GradeSubmittedAt11"), QString::fromUtf8("成绩提交时间")}, {QStringLiteral("cjh_GradeSubmittedByTno11"), QString::fromUtf8("成绩提交教师")},
+        {QStringLiteral("cjh_TeacherRole11"), QString::fromUtf8("教师角色")},
         {QStringLiteral("cjh_WorkloadRatio11"), QString::fromUtf8("工作量比例")}, {QStringLiteral("cjh_ScheduleNo11"), QString::fromUtf8("安排编号")},
         {QStringLiteral("cjh_Weekday11"), QString::fromUtf8("星期")}, {QStringLiteral("cjh_StartPeriod11"), QString::fromUtf8("起始节次")},
         {QStringLiteral("cjh_EndPeriod11"), QString::fromUtf8("结束节次")}, {QStringLiteral("cjh_ClassroomNo11"), QString::fromUtf8("教室编号")},
